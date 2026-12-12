@@ -1,0 +1,1397 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مكرك — لعبة التحديات الجماعية</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;700;800;900&family=Press+Start+2P&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-deep: #0b1021;
+      --bg-card: #151d38;
+      --bg-card-hover: #1c274a;
+      --accent-yellow: #facc15;
+      --team1-color: #2dd4bf;
+      --team2-color: #38bdf8;
+    }
+    body {
+      font-family: 'Cairo', sans-serif;
+      background: radial-gradient(circle at top center, #182246 0%, #0b1021 70%);
+      color: #f8fafc;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+    .pixel-font {
+      font-family: 'Press Start 2P', monospace;
+    }
+    .pixel-shadow {
+      box-shadow: 0 6px 0 rgba(0, 0, 0, 0.45);
+    }
+    .pixel-btn {
+      transition: transform 0.1s ease, box-shadow 0.1s ease;
+      box-shadow: 0 4px 0 rgba(0, 0, 0, 0.5);
+    }
+    .pixel-btn:active:not(:disabled) {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 rgba(0, 0, 0, 0.5);
+    }
+    .pixel-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .game-tile {
+      transition: transform 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
+    }
+    .game-tile:hover {
+      transform: translateY(-3px);
+    }
+    @keyframes pulseBorder {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.45); }
+      50% { box-shadow: 0 0 0 8px rgba(250, 204, 21, 0); }
+    }
+    .active-turn-glow {
+      animation: pulseBorder 1.4s infinite;
+    }
+    @keyframes freezeShake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-5px); }
+      75% { transform: translateX(5px); }
+    }
+    .frozen-shake {
+      animation: freezeShake 0.35s ease;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-yellow-400 selection:text-slate-900">
+  <div id="app" class="max-w-5xl mx-auto px-3 sm:px-6 py-4 sm:py-6 flex flex-col min-h-screen">
+    <!-- Top Header & Scoreboard -->
+    <header class="flex flex-wrap items-center justify-between gap-3 bg-[#121933]/90 border border-slate-700/70 rounded-2xl px-4 py-3 mb-5 pixel-shadow">
+      <div class="flex items-center gap-3">
+        <button id="btn-home" type="button" class="flex items-center gap-2 text-right group" title="العودة لطريق المباراة">
+          <span class="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-gradient-to-br from-teal-400 to-sky-500 text-slate-950 font-black text-xl shadow">م</span>
+          <div>
+            <div class="text-xl sm:text-2xl font-black tracking-tight text-white group-hover:text-yellow-300 transition-colors">مكرك</div>
+            <div class="text-[11px] text-slate-400 -mt-1">تحدي الألعاب المصغرة</div>
+          </div>
+        </button>
+      </div>
+
+      <!-- Live Scoreboard -->
+      <div id="scoreboard-bar" class="flex items-center gap-2 sm:gap-4 bg-slate-900/80 border border-slate-700/60 rounded-xl px-3 py-1.5">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-teal-400"></span>
+          <span id="hdr-t1-name" class="text-xs sm:text-sm font-bold text-teal-300 max-w-[90px] truncate">حبشتكات</span>
+          <span id="hdr-t1-score" class="text-lg sm:text-xl font-black text-white bg-teal-500/20 border border-teal-400/40 rounded-lg px-2.5 py-0.5">0</span>
+        </div>
+        <span class="pixel-font text-[10px] text-yellow-400 px-1">VS</span>
+        <div class="flex items-center gap-2">
+          <span id="hdr-t2-score" class="text-lg sm:text-xl font-black text-white bg-sky-500/20 border border-sky-400/40 rounded-lg px-2.5 py-0.5">0</span>
+          <span id="hdr-t2-name" class="text-xs sm:text-sm font-bold text-sky-300 max-w-[90px] truncate">الديرة</span>
+          <span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span>
+        </div>
+      </div>
+
+      <!-- Controls -->
+      <div class="flex items-center gap-2">
+        <button id="btn-sound" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/70 text-xs sm:text-sm font-bold text-slate-200 transition-colors" title="كتم / تشغيل الصوت">
+          🔊 الصوت
+        </button>
+        <button id="btn-qr" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/70 text-xs sm:text-sm font-bold text-yellow-300 transition-colors">
+          📱 باركود
+        </button>
+        <button id="btn-setup" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/70 text-xs sm:text-sm font-bold text-slate-200 transition-colors">
+          ⚙️ الفرق
+        </button>
+      </div>
+    </header>
+
+    <!-- Main View Container -->
+    <main id="main-view" class="flex-1 flex flex-col"></main>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-200 bg-slate-900 border border-yellow-400/60 text-yellow-300 px-4 py-2.5 rounded-xl text-sm font-bold shadow-xl"></div>
+  </div>
+
+  <!-- QR Code Modal -->
+  <div id="qr-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="bg-[#151d38] border border-slate-600 rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl text-center">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-xl font-black text-yellow-400">باركود مشاركة اللعبة</h2>
+        <button id="btn-close-qr" type="button" class="text-slate-400 hover:text-white text-xl font-bold px-2">✕</button>
+      </div>
+      <p class="text-xs text-slate-300 mb-3">الصق رابط موقعك (بعد رفعه على GitHub Pages أو Netlify) لتوليد الباركود، أو سيظهر باركود الرابط الحالي تلقائياً:</p>
+      <div class="flex gap-2 mb-4">
+        <input id="inp-qr-url" type="url" dir="ltr" placeholder="https://username.github.io/mkrk/" class="flex-1 bg-slate-800 border border-slate-600 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-yellow-400" />
+        <button id="btn-gen-qr" type="button" class="pixel-btn px-4 py-2 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-black text-xs">توليد</button>
+      </div>
+      <div class="flex justify-center mb-3">
+        <div id="qr-box" class="bg-white p-3 rounded-2xl inline-flex items-center justify-center min-w-[200px] min-h-[200px]"></div>
+      </div>
+      <p id="qr-status" class="text-[11px] text-slate-400">امسح الباركود بكاميرا الجوال للدخول مباشرة</p>
+    </div>
+  </div>
+
+  <!-- Setup Modal -->
+  <div id="setup-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="bg-[#151d38] border border-slate-600 rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-xl font-black text-yellow-400">إعداد الفريقين</h2>
+        <button id="btn-close-setup" type="button" class="text-slate-400 hover:text-white text-xl font-bold px-2">✕</button>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-5">
+        <div class="bg-slate-900/70 border border-teal-500/40 rounded-xl p-3.5">
+          <label class="block text-xs font-bold text-teal-300 mb-1">اسم الفريق الأول</label>
+          <input id="inp-t1-name" type="text" maxlength="16" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-sm font-bold text-white mb-2.5 focus:outline-none focus:border-teal-400" value="حبشتكات" />
+          <label class="block text-xs text-slate-400 mb-1">اللاعبون (اختياري)</label>
+          <input id="inp-t1-p1" type="text" maxlength="14" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white mb-1.5 focus:outline-none focus:border-teal-400" value="عادل" placeholder="لاعب 1" />
+          <input id="inp-t1-p2" type="text" maxlength="14" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-teal-400" value="كعيب" placeholder="لاعب 2" />
+        </div>
+        <div class="bg-slate-900/70 border border-sky-500/40 rounded-xl p-3.5">
+          <label class="block text-xs font-bold text-sky-300 mb-1">اسم الفريق الثاني</label>
+          <input id="inp-t2-name" type="text" maxlength="16" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-sm font-bold text-white mb-2.5 focus:outline-none focus:border-sky-400" value="الديرة" />
+          <label class="block text-xs text-slate-400 mb-1">اللاعبون (اختياري)</label>
+          <input id="inp-t2-p1" type="text" maxlength="14" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white mb-1.5 focus:outline-none focus:border-sky-400" value="عزيز" placeholder="لاعب 1" />
+          <input id="inp-t2-p2" type="text" maxlength="14" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-sky-400" value="مكسيكي" placeholder="لاعب 2" />
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <button id="btn-reset-match" type="button" class="px-4 py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600/40 border border-rose-500/50 text-rose-300 text-sm font-bold transition-colors">
+          🔄 تصفير المباراة
+        </button>
+        <button id="btn-save-setup" type="button" class="pixel-btn px-6 py-2.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-black text-sm">
+          حفظ والبدء
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ===================== SOUND ENGINE (Web Audio API) =====================
+    const Sound = (() => {
+      let ctx = null;
+      let muted = false;
+
+      function ensureCtx() {
+        if (muted) return null;
+        if (!ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) ctx = new AudioCtx();
+        }
+        if (ctx && ctx.state === 'suspended') {
+          ctx.resume().catch(() => {});
+        }
+        return ctx;
+      }
+
+      function tone(freq, duration = 0.12, type = 'sine', vol = 0.14, delay = 0) {
+        const c = ensureCtx();
+        if (!c) return;
+        const osc = c.createOscillator();
+        const gain = c.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, c.currentTime + delay);
+        gain.gain.setValueAtTime(vol, c.currentTime + delay);
+        gain.gain.exponentialRampToValueAtTime(0.001, c.currentTime + delay + duration);
+        osc.connect(gain);
+        gain.connect(c.destination);
+        osc.start(c.currentTime + delay);
+        osc.stop(c.currentTime + delay + duration);
+      }
+
+      return {
+        isMuted: () => muted,
+        toggleMute: () => {
+          muted = !muted;
+          return muted;
+        },
+        click: () => tone(520, 0.06, 'triangle', 0.1),
+        correct: () => {
+          tone(587.33, 0.09, 'triangle', 0.15, 0);
+          tone(880, 0.16, 'triangle', 0.15, 0.08);
+        },
+        wrong: () => {
+          tone(220, 0.14, 'sawtooth', 0.12, 0);
+          tone(165, 0.22, 'sawtooth', 0.12, 0.12);
+        },
+        freeze: () => {
+          tone(330, 0.12, 'square', 0.09, 0);
+          tone(260, 0.18, 'square', 0.09, 0.1);
+        },
+        tick: () => tone(780, 0.04, 'sine', 0.06),
+        win: () => {
+          [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, 0.18, 'triangle', 0.15, i * 0.1));
+        }
+      };
+    })();
+
+    // ===================== GAME STATE & DATA =====================
+    const GAMES = [
+      {
+        id: 'clock_duel',
+        num: 1,
+        title: 'شف الوقت ينقص ويزيد',
+        subtitle: 'مواجهة 40 ثانية — جاوب ومرر الوقت لخصمك!',
+        icon: '⏱️',
+        badge: 'سرعة وبديهة',
+        color: 'from-amber-500/20 to-orange-500/10 border-amber-400/50'
+      },
+      {
+        id: 'charades',
+        num: 2,
+        title: 'بدون كلام',
+        subtitle: 'تمثيل صامت — خلّ فريقك يخمن قبل انتهاء الوقت!',
+        icon: '🎭',
+        badge: 'تمثيل وتخمين',
+        color: 'from-pink-500/20 to-rose-500/10 border-pink-400/50'
+      },
+      {
+        id: 'the_lie',
+        num: 3,
+        title: 'الكذبة',
+        subtitle: '3 عبارات قدامك — وحدة منها كذبة، تقدر تصيدها؟',
+        icon: '🤥',
+        badge: 'تركيز وذكاء',
+        color: 'from-purple-500/20 to-indigo-500/10 border-purple-400/50'
+      },
+      {
+        id: 'who_am_i',
+        num: 4,
+        title: 'مين يا مين',
+        subtitle: 'تلميحات متدرجة — كل ما عرفت أسرع أخذت نقاط أكثر!',
+        icon: '🕵️',
+        badge: 'تلميحات',
+        color: 'from-emerald-500/20 to-teal-500/10 border-emerald-400/50'
+      },
+      {
+        id: 'national',
+        num: 5,
+        title: 'الوطني',
+        subtitle: 'تحدي المدن والمعالم والثقافة السعودية!',
+        icon: '🌴',
+        badge: 'ثقافة محلية',
+        color: 'from-green-500/20 to-emerald-500/10 border-green-400/50'
+      },
+      {
+        id: 'derby',
+        num: 6,
+        title: 'الديربي السماوي',
+        subtitle: 'تحدي الكرة والدوري السعودي والرياضات الإلكترونية!',
+        icon: '⚽',
+        badge: 'كورة وقيمنق',
+        color: 'from-sky-500/20 to-blue-500/10 border-sky-400/50'
+      }
+    ];
+
+    const CLOCK_CATEGORIES = [
+      {
+        name: 'تطبيقات الجوال',
+        items: [
+          'نتفليكس', 'واتساب', 'يوتيوب', 'تيك توك', 'سناب شات', 'إنستغرام', 'هنقرستيشن', 'توكلنا',
+          'أبشر', 'نفاذ', 'كريم', 'أوبر', 'سبوتيفاي', 'تيلغرام', 'جيميل', 'خرائط جوجل',
+          'شاهد', 'تابي', 'تمارا', 'مدرستي', 'صحتي', 'أمازون', 'نون', 'مرسول', 'تويتر (X)', 'ديسكورد'
+        ]
+      },
+      {
+        name: 'مطاعم وكافيهات',
+        items: [
+          'البيك', 'ماكدونالدز', 'هرفي', 'كودو', 'دومينوز بيتزا', 'بيتزا هت', 'مايسترو بيتزا', 'كنتاكي',
+          'برجر كنج', 'هارديز', 'الطازج', 'شاورمر', 'باسكن روبنز', 'كريسبي كريم', 'دانكن', 'ستاربكس',
+          'بارنز', 'عنوان القهوة', 'هاف مليون', 'صب واي', 'فايف جايز', 'شيك شاك', 'بوبايز', 'تيكساس تشيكن'
+        ]
+      },
+      {
+        name: 'نجوم ولاعبين كرة القدم',
+        items: [
+          'كريستيانو رونالدو', 'سالم الدوسري', 'كريم بنزيما', 'نيمار', 'ليونيل ميسي', 'كيليان مبابي',
+          'محمد صلاح', 'ساديو ماني', 'رياض محرز', 'نغولو كانتي', 'فابينيو', 'روبن نيفيز', 'ميتروفيتش',
+          'مالكوم', 'ياسين بونو', 'إدوارد ميندي', 'ثيو هيرنانديز', 'فراس البريكان', 'سلمان الفرج',
+          'ياسر الشهراني', 'عبدالرزاق حمدالله', 'تاليسكا', 'إيرلينغ هالاند', 'فينيسيوس جونيور'
+        ]
+      },
+      {
+        name: 'ألعاب فيديو',
+        items: [
+          'فيفا / EA FC', 'فورتنايت', 'كول أوف ديوتي', 'ماينكرافت', 'روبلوكس', 'جراند (GTA)',
+          'فالورانت', 'ليغ أوف ليجندز', 'أوفرواتش', 'روكيت ليغ', 'ببجي', 'أبيكس ليجندز',
+          'إيلدن رينغ', 'جود أوف وور', 'سبايدرمان', 'ريد ديد ريدمبشن', 'تيكن', 'ستريت فايتر',
+          'ماريو كارت', 'بوكيمون', 'ريزدنت إيفل', 'كراش بانديكوت'
+        ]
+      }
+    ];
+
+    const CHARADES_WORDS = [
+      { word: 'سافر عشان ياكل', cat: 'سفر ومواقف' },
+      { word: 'الطبيعة في السعودية', cat: 'سفر وطبيعة' },
+      { word: 'تحضير قهوة مقطرة V60', cat: 'قهوة ومشروبات' },
+      { word: 'ضربة جزاء في الدقيقة 90', cat: 'رياضة' },
+      { word: 'تأخر على الدوام وزحمة الطريق', cat: 'مواقف يومية' },
+      { word: 'يلعب بلايستيشن ومتحمس', cat: 'قيمنق' },
+      { word: 'طلب من هنقرستيشن وتأخر المندوب', cat: 'مواقف يومية' },
+      { word: 'غوص في البحر الأحمر', cat: 'مغامرات' },
+      { word: 'حلاق يقص شعر زبون', cat: 'مهن' },
+      { word: 'تصوير سيلفي في البرد', cat: 'مواقف يومية' },
+      { word: 'مشجع يتابع بلنتيات', cat: 'رياضة' },
+      { word: 'تخييم في البر وشبة نار', cat: 'طلعات' },
+      { word: 'شخص يحاول يصيد ناموسة', cat: 'كوميديا' },
+      { word: 'طباخ يقلب بيتزا في الهواء', cat: 'مهن' },
+      { word: 'شخص نسي محفظته عند الكاشير', cat: 'مواقف يومية' },
+      { word: 'راكب دباب في الرمل', cat: 'طلعات' },
+      { word: 'واحد يتمرن حديد في النادي', cat: 'رياضة' },
+      { word: 'سباق سيارات فورمولا 1', cat: 'رياضة' }
+    ];
+
+    const LIE_QUESTIONS = [
+      {
+        topic: 'جغرافيا وتاريخ',
+        statements: [
+          'تقع مدائن صالح (الحِجر) في محافظة العلا شمال غرب السعودية',
+          'تُعد جدة أكبر مدينة سعودية من حيث المساحة الجغرافية',
+          'يحد السعودية من الشمال الأردن والعراق والكويت'
+        ],
+        lieIndex: 1,
+        explanation: 'الرياض هي أكبر مدينة سعودية من حيث المساحة والسكان، وليست جدة.'
+      },
+      {
+        topic: 'عالم الألعاب',
+        statements: [
+          'صدرت لعبة PlayStation 1 الأصلية لأول مرة في عام 1994',
+          'شخصية "ماريو" من ابتكار شركة نينتندو اليابانية',
+          'تم تطوير لعبة Minecraft في الأصل من قِبل شركة Electronic Arts (EA)'
+        ],
+        lieIndex: 2,
+        explanation: 'ماينكرافت طوّرها ماركوس بيرسون (نوتش) وشركة Mojang، ثم استحوذت عليها مايكروسوفت.'
+      },
+      {
+        topic: 'كرة القدم',
+        statements: [
+          'استضافت قطر كأس العالم لكرة القدم عام 2022',
+          'فاز كريستيانو رونالدو بجائزة الكرة الذهبية 5 مرات',
+          'فاز المنتخب السعودي بكأس آسيا 5 مرات في تاريخه'
+        ],
+        lieIndex: 2,
+        explanation: 'حقق المنتخب السعودي كأس آسيا 3 مرات (1984، 1988، 1996).'
+      },
+      {
+        topic: 'القهوة المختصة',
+        statements: [
+          'يُستخرج البن العربي (Arabica) عادةً من مرتفعات أعلى مقارنة ببن روبوستا',
+          'أداة V60 سميت بهذا الاسم لأن زاوية مخروطها تبلغ 60 درجة',
+          'تحتوي حبوب البن المحمصة تحميصاً داكناً على كافيين أعلى بكثير من التحميص الفاتح'
+        ],
+        lieIndex: 2,
+        explanation: 'كمية الكافيين متقاربة جداً بين التحميص الفاتح والداكن، بل قد يكون الفاتح أكثر وزناً بقليل.'
+      },
+      {
+        topic: 'السعودية',
+        statements: [
+          'أطول برج في السعودية حالياً هو برج الساعة في مكة المكرمة',
+          'تم افتتاح مترو الرياض الرسمي في أواخر عام 2024',
+          'البحر الأحمر يقع شرق المملكة العربية السعودية'
+        ],
+        lieIndex: 2,
+        explanation: 'البحر الأحمر يقع غرب المملكة العربية السعودية، بينما الخليج العربي يقع شرقها.'
+      },
+      {
+        topic: 'تكنولوجيا',
+        statements: [
+          'أسس ستيف جوبز وستيف وزنياك ورونالد واين شركة أبل في 1976',
+          'لغة البرمجة Python سُميت بهذا الاسم نسبةً إلى نوع من الأفاعي',
+          'أول رسالة بريد إلكتروني (Email) أُرسلت في سبعينيات القرن الماضي'
+        ],
+        lieIndex: 1,
+        explanation: 'سُميت Python نسبة إلى فرقة الكوميديا البريطانية Monty Python، وليس الأفعى!'
+      }
+    ];
+
+    const WHO_AM_I = [
+      {
+        answer: 'كريستيانو رونالدو',
+        clues: [
+          'بدأ مسيرته الاحترافية في البرتغال بقميص سبورتينغ لشبونة',
+          'هو الهداف التاريخي لدوري أبطال أوروبا والمنتخبات الدولية',
+          'يلعب حالياً قائداً لنادي النصر السعودي بالقميص رقم 7'
+        ]
+      },
+      {
+        answer: 'سالم الدوسري',
+        clues: [
+          'سجّل هدفاً تاريخياً لا يُنسى في شباك الأرجنتين بكأس العالم 2022',
+          'يُلقّب بـ "التورنيدو" ويشتهر باحتفالية الشقلبة',
+          'أفضل لاعب في آسيا وقائد نادي الهلال والمنتخب السعودي'
+        ]
+      },
+      {
+        answer: 'ماريو (Super Mario)',
+        clues: [
+          'ظهر لأول مرة عام 1981 باسم "Jumpman" في لعبة Donkey Kong',
+          'مهنته الأصلية سبّاك ويرتدي قبعة حمراء وشارب كثيف',
+          'يقفز على الفطر والسلاحف لإنقاذ الأميرة بيتش'
+        ]
+      },
+      {
+        answer: 'أبو عمر (BO3OMAR22)',
+        clues: [
+          'صانع محتوى سعودي يشتهر بألعاب التحديات والجلوس على الكنبة مع الضيوف',
+          'من أشهر سلاسله الرمضانية "حروف" و"تحدي عندي صور"',
+          'أطلق لعبة التحديات الجماعية الجديدة "مكرك"'
+        ]
+      },
+      {
+        answer: 'لوفي (مونكي دي لوفي)',
+        clues: [
+          'حلمه الأكبر أن يصبح ملك القراصنة ويبحر مع طاقمه',
+          'أكل فاكهة شيطان جعلت جسده مطاطياً بالكامل',
+          'يرتدي قبعة قش صفراء ويقود طاقم قبعة القش في أنمي ون بيس'
+        ]
+      },
+      {
+        answer: 'جدة',
+        clues: [
+          'تُلقّب بـ "عروس البحر الأحمر" وتضم منطقة تاريخية مسجلة في اليونسكو',
+          'تحتضن أطول نافورة في العالم وهي نافورة الملك فهد',
+          'تُعد البوابة الرئيسية للحرمين الشريفين وتشتهر بكورنيشها البحري'
+        ]
+      }
+    ];
+
+    const NATIONAL_QUIZ = [
+      { q: 'ما هي المنطقة التي تشتهر بزراعة البن الخولاني السعودي؟', opts: ['جازان', 'القصيم', 'تبوك', 'الجوف'], ans: 0 },
+      { q: 'أي مدينة سعودية تُعرف بلقب "مدينة الورد"؟', opts: ['أبها', 'الطائف', 'الخبر', 'الدمام'], ans: 1 },
+      { q: 'في أي منطقة تقع "حافة العالم" الشهيرة؟', opts: ['عسير', 'الرياض', 'حائل', 'المدينة المنورة'], ans: 1 },
+      { q: 'ما اسم المنطقة التاريخية الشهيرة في وسط مدينة جدة؟', opts: ['الدرعية', 'البلد', 'العقير', 'الحِجر'], ans: 1 },
+      { q: 'أي مدينة سعودية تشتهر بـ "موسم التمور" الأكبر عالمياً؟', opts: ['بريدة', 'ينبع', 'نجران', 'الجبيل'], ans: 0 },
+      { q: 'ما اسم المشروع السياحي الفاخر المبني في جبال نيوم للتزلج؟', opts: ['تروجينا', 'سندالة', 'أوكساجون', 'ذا لاين'], ans: 0 }
+    ];
+
+    const DERBY_QUIZ = [
+      { q: 'كم عدد أندية دوري روشن السعودي للمحترفين حالياً؟', opts: ['16 نادياً', '18 نادياً', '20 نادياً', '14 نادياً'], ans: 1 },
+      { q: 'أي فريق سعودي حقق لقب كأس العالم للأندية بالرياضات الإلكترونية (EWC)؟', opts: ['Team Falcons', 'Twisted Minds', 'Geekay', 'NASR'], ans: 0 },
+      { q: 'من هو النادي الأكثر تتويجاً بلقب دوري أبطال آسيا؟', opts: ['الاتحاد', 'أوراوا ريدز', 'الهلال', 'الأهلي'], ans: 2 },
+      { q: 'في لعبة Rocket League، كم عدد اللاعبين في النمط التنافسي الأساسي (Standard)؟', opts: ['2 ضد 2', '3 ضد 3', '4 ضد 4', '5 ضد 5'], ans: 1 },
+      { q: 'أي منتخب فاز بأول بطولة كأس عالم في التاريخ عام 1930؟', opts: ['البرازيل', 'إيطاليا', 'الأوروغواي', 'الأرجنتين'], ans: 2 },
+      { q: 'من هو الحارس الذي تُوّج بجائزة أفضل حارس في دوري روشن 2023-2024؟', opts: ['إدوارد ميندي', 'ياسين بونو', 'مارسيلو غروهي', 'نواف العقيدي'], ans: 1 }
+    ];
+
+    const state = {
+      team1: { name: 'حبشتكات', players: ['عادل', 'كعيب'], score: 0 },
+      team2: { name: 'الديرة', players: ['عزيز', 'مكسيكي'], score: 0 },
+      completedGames: {}, // gameId -> 'team1' | 'team2' | 'tie'
+      currentView: 'board', // 'board' | 'game' | 'winner'
+      activeGameId: null,
+      activeTimer: null,
+      activeFreezeTimer: null
+    };
+
+    // ===================== HELPERS =====================
+    function clearAllTimers() {
+      if (state.activeTimer) {
+        clearInterval(state.activeTimer);
+        state.activeTimer = null;
+      }
+      if (state.activeFreezeTimer) {
+        clearTimeout(state.activeFreezeTimer);
+        state.activeFreezeTimer = null;
+      }
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.remove('opacity-0');
+      t.classList.add('opacity-100');
+      setTimeout(() => {
+        t.classList.remove('opacity-100');
+        t.classList.add('opacity-0');
+      }, 2200);
+    }
+
+    function updateHeaderScores() {
+      document.getElementById('hdr-t1-name').textContent = state.team1.name;
+      document.getElementById('hdr-t2-name').textContent = state.team2.name;
+      document.getElementById('hdr-t1-score').textContent = state.team1.score;
+      document.getElementById('hdr-t2-score').textContent = state.team2.score;
+    }
+
+    function awardGamePoint(gameId, winner) {
+      clearAllTimers();
+      state.completedGames[gameId] = winner;
+      if (winner === 'team1') state.team1.score += 1;
+      else if (winner === 'team2') state.team2.score += 1;
+      else if (winner === 'tie') {
+        state.team1.score += 1;
+        state.team2.score += 1;
+      }
+      updateHeaderScores();
+      Sound.win();
+      if (typeof confetti === 'function') {
+        confetti({ particleCount: 70, spread: 65, origin: { y: 0.65 } });
+      }
+    }
+
+    function shuffle(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    // ===================== BOARD VIEW (طريق المباراة) =====================
+    function renderBoard() {
+      clearAllTimers();
+      state.currentView = 'board';
+      state.activeGameId = null;
+      const main = document.getElementById('main-view');
+
+      const completedCount = Object.keys(state.completedGames).length;
+      const allDone = completedCount === GAMES.length;
+
+      main.innerHTML = `
+        <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 class="text-2xl sm:text-3xl font-black text-white flex items-center gap-2">
+              <span>طريق المباراة</span>
+              <span class="text-xs font-bold bg-yellow-400/20 text-yellow-300 border border-yellow-400/40 px-2.5 py-1 rounded-full">${completedCount} / ${GAMES.length} ألعاب</span>
+            </h1>
+            <p class="text-sm text-slate-400 mt-1">اختر أي لعبة لبدء التحدي بين <span class="text-teal-300 font-bold">${state.team1.name}</span> و <span class="text-sky-300 font-bold">${state.team2.name}</span>. الفوز بنقطة، والتعادل نقطة لكل فريق!</p>
+          </div>
+          ${completedCount > 0 ? `
+            <button id="btn-finish-match" type="button" class="pixel-btn px-4 py-2.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-black text-sm">
+              🏆 إعلان بطل مكرك
+            </button>
+          ` : ''}
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
+          ${GAMES.map(g => {
+            const res = state.completedGames[g.id];
+            let statusBadge = `<span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 border border-slate-600/60">${g.badge}</span>`;
+            if (res === 'team1') {
+              statusBadge = `<span class="text-[11px] font-black px-2 py-0.5 rounded-md bg-teal-500/25 text-teal-300 border border-teal-400/50">فوز ${state.team1.name}</span>`;
+            } else if (res === 'team2') {
+              statusBadge = `<span class="text-[11px] font-black px-2 py-0.5 rounded-md bg-sky-500/25 text-sky-300 border border-sky-400/50">فوز ${state.team2.name}</span>`;
+            } else if (res === 'tie') {
+              statusBadge = `<span class="text-[11px] font-black px-2 py-0.5 rounded-md bg-yellow-500/25 text-yellow-300 border border-yellow-400/50">تعادل (نقطة لكل فريق)</span>`;
+            }
+
+            return `
+              <button data-game="${g.id}" type="button" class="game-tile text-right bg-gradient-to-br ${g.color} bg-[#151d38] border rounded-2xl p-4 sm:p-5 flex flex-col justify-between pixel-shadow hover:brightness-110">
+                <div>
+                  <div class="flex items-center justify-between gap-2 mb-3">
+                    <span class="w-11 h-11 rounded-xl bg-slate-900/70 border border-white/10 flex items-center justify-center text-2xl">${g.icon}</span>
+                    <div class="flex items-center gap-1.5">
+                      ${statusBadge}
+                      <span class="pixel-font text-[10px] text-slate-400 bg-slate-900/70 px-2 py-1 rounded-md">#${g.num}</span>
+                    </div>
+                  </div>
+                  <h3 class="text-lg font-black text-white mb-1">${g.title}</h3>
+                  <p class="text-xs text-slate-300 leading-relaxed">${g.subtitle}</p>
+                </div>
+                <div class="mt-4 pt-3 border-t border-white/10 flex items-center justify-between text-xs font-bold text-yellow-300">
+                  <span>${res ? 'إعادة اللعب' : 'ابدأ التحدي'}</span>
+                  <span>←</span>
+                </div>
+              </button>
+            `;
+          }).join('')}
+        </div>
+
+        ${allDone ? `
+          <div class="bg-gradient-to-r from-yellow-500/20 via-amber-500/15 to-yellow-500/20 border border-yellow-400/50 rounded-2xl p-5 text-center">
+            <h2 class="text-xl font-black text-yellow-300 mb-2">اكتملت جميع الألعاب!</h2>
+            <p class="text-sm text-slate-200 mb-3">اضغط لعرض النتيجة النهائية وتتويج الفريق الفائز.</p>
+            <button id="btn-finish-match-2" type="button" class="pixel-btn px-6 py-2.5 rounded-xl bg-yellow-400 text-slate-950 font-black text-sm">عرض منصة التتويج 🏆</button>
+          </div>
+        ` : ''}
+      `;
+
+      main.querySelectorAll('[data-game]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          Sound.click();
+          startGame(btn.getAttribute('data-game'));
+        });
+      });
+      const f1 = document.getElementById('btn-finish-match');
+      const f2 = document.getElementById('btn-finish-match-2');
+      if (f1) f1.addEventListener('click', renderWinnerScreen);
+      if (f2) f2.addEventListener('click', renderWinnerScreen);
+    }
+
+    function renderWinnerScreen() {
+      clearAllTimers();
+      state.currentView = 'winner';
+      Sound.win();
+      if (typeof confetti === 'function') {
+        confetti({ particleCount: 140, spread: 90, origin: { y: 0.55 } });
+      }
+      const s1 = state.team1.score;
+      const s2 = state.team2.score;
+      let headline = 'تعادل تاريخي!';
+      let sub = `تعادل ${state.team1.name} و ${state.team2.name} بنفس الرصيد!`;
+      if (s1 > s2) {
+        headline = `🏆 مبروك لفريق ${state.team1.name}!`;
+        sub = `اللاعبون: ${state.team1.players.join(' و ')}`;
+      } else if (s2 > s1) {
+        headline = `🏆 مبروك لفريق ${state.team2.name}!`;
+        sub = `اللاعبون: ${state.team2.players.join(' و ')}`;
+      }
+
+      document.getElementById('main-view').innerHTML = `
+        <div class="flex-1 flex items-center justify-center">
+          <div class="bg-[#151d38] border-2 border-yellow-400/70 rounded-3xl p-6 sm:p-10 max-w-xl w-full text-center pixel-shadow">
+            <div class="text-5xl mb-4">👑</div>
+            <h1 class="text-2xl sm:text-3xl font-black text-yellow-300 mb-2">${headline}</h1>
+            <p class="text-sm text-slate-300 mb-6">${sub}</p>
+            <div class="grid grid-cols-2 gap-4 mb-6">
+              <div class="bg-slate-900/80 border border-teal-400/40 rounded-2xl p-4">
+                <div class="text-sm font-bold text-teal-300 mb-1">${state.team1.name}</div>
+                <div class="text-4xl font-black text-white">${s1}</div>
+              </div>
+              <div class="bg-slate-900/80 border border-sky-400/40 rounded-2xl p-4">
+                <div class="text-sm font-bold text-sky-300 mb-1">${state.team2.name}</div>
+                <div class="text-4xl font-black text-white">${s2}</div>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center justify-center gap-3">
+              <button id="btn-back-board" type="button" class="pixel-btn px-5 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold text-sm">العودة لطريق المباراة</button>
+              <button id="btn-new-match" type="button" class="pixel-btn px-5 py-2.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-black text-sm">مباراة جديدة 🔄</button>
+            </div>
+          </div>
+        </div>
+      `;
+      document.getElementById('btn-back-board').addEventListener('click', () => { Sound.click(); renderBoard(); });
+      document.getElementById('btn-new-match').addEventListener('click', () => {
+        Sound.click();
+        state.team1.score = 0;
+        state.team2.score = 0;
+        state.completedGames = {};
+        updateHeaderScores();
+        renderBoard();
+      });
+    }
+
+    // ===================== GAME ROUTER =====================
+    function startGame(gameId) {
+      clearAllTimers();
+      state.currentView = 'game';
+      state.activeGameId = gameId;
+
+      if (gameId === 'clock_duel') renderClockDuel();
+      else if (gameId === 'charades') renderCharades();
+      else if (gameId === 'the_lie') renderTheLie();
+      else if (gameId === 'who_am_i') renderWhoAmI();
+      else if (gameId === 'national') renderQuizGame('national', 'الوطني 🌴', 'ثقافة ومعالم ومدن المملكة العربية السعودية', NATIONAL_QUIZ);
+      else if (gameId === 'derby') renderQuizGame('derby', 'الديربي السماوي ⚽', 'كرة القدم السعودية والعالمية والرياضات الإلكترونية', DERBY_QUIZ);
+    }
+
+    function gameShellHeader(title, subtitle) {
+      return `
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 class="text-xl sm:text-2xl font-black text-yellow-300">${title}</h2>
+            <p class="text-xs sm:text-sm text-slate-400">${subtitle}</p>
+          </div>
+          <button id="btn-exit-game" type="button" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-slate-200">
+            ← العودة للوحة
+          </button>
+        </div>
+      `;
+    }
+
+    function attachExitHandler() {
+      const btn = document.getElementById('btn-exit-game');
+      if (btn) btn.addEventListener('click', () => { Sound.click(); renderBoard(); });
+    }
+
+    // ===================== GAME 1: شف الوقت ينقص ويزيد (40s Chess Clock Duel) =====================
+    function renderClockDuel() {
+      const main = document.getElementById('main-view');
+      let catIdx = 0;
+      let t1Time = 40;
+      let t2Time = 40;
+      let activeTurn = 1; // 1 or 2
+      let running = false;
+      let frozen = false;
+      let roundOver = false;
+      let itemsPool = [];
+      let currentItem = '';
+
+      function pickCategory(idx) {
+        catIdx = idx;
+        itemsPool = shuffle(CLOCK_CATEGORIES[idx].items);
+        currentItem = itemsPool.pop();
+        draw();
+      }
+
+      function nextPrompt() {
+        if (itemsPool.length === 0) itemsPool = shuffle(CLOCK_CATEGORIES[catIdx].items);
+        currentItem = itemsPool.pop();
+      }
+
+      function startClock() {
+        if (running || roundOver) return;
+        running = true;
+        Sound.click();
+        state.activeTimer = setInterval(() => {
+          if (roundOver) return;
+          if (activeTurn === 1) {
+            t1Time = Math.max(0, t1Time - 1);
+            if (t1Time <= 5 && t1Time > 0) Sound.tick();
+            if (t1Time === 0) finishDuel(2);
+          } else {
+            t2Time = Math.max(0, t2Time - 1);
+            if (t2Time <= 5 && t2Time > 0) Sound.tick();
+            if (t2Time === 0) finishDuel(1);
+          }
+          updateClockDOM();
+        }, 1000);
+        draw();
+      }
+
+      function finishDuel(winnerNum) {
+        roundOver = true;
+        clearAllTimers();
+        const winKey = winnerNum === 1 ? 'team1' : 'team2';
+        awardGamePoint('clock_duel', winKey);
+        draw();
+      }
+
+      function handleCorrect() {
+        if (!running || frozen || roundOver) return;
+        Sound.correct();
+        activeTurn = activeTurn === 1 ? 2 : 1;
+        nextPrompt();
+        draw();
+      }
+
+      function handlePass() {
+        if (!running || frozen || roundOver) return;
+        Sound.freeze();
+        frozen = true;
+        draw();
+        state.activeFreezeTimer = setTimeout(() => {
+          frozen = false;
+          if (!roundOver) {
+            nextPrompt();
+            draw();
+          }
+        }, 3000);
+      }
+
+      function updateClockDOM() {
+        const el1 = document.getElementById('cd-t1');
+        const el2 = document.getElementById('cd-t2');
+        if (el1) el1.textContent = t1Time;
+        if (el2) el2.textContent = t2Time;
+      }
+
+      function draw() {
+        main.innerHTML = `
+          ${gameShellHeader('⏱️ شف الوقت ينقص ويزيد', '40 ثانية لكل لاعب — جاوب صح لتمرر الدور لخصمك، أو اضغط باس (تجميد 3 ثواني)!')}
+          <div class="bg-[#151d38] border border-slate-700 rounded-3xl p-4 sm:p-6 pixel-shadow flex-1 flex flex-col justify-between">
+            <!-- Category Selector -->
+            <div class="flex flex-wrap items-center gap-2 mb-4">
+              <span class="text-xs font-bold text-slate-400">التصنيف:</span>
+              ${CLOCK_CATEGORIES.map((c, i) => `
+                <button data-cat="${i}" type="button" ${running ? 'disabled' : ''} class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${i === catIdx ? 'bg-yellow-400 text-slate-950 border-yellow-300' : 'bg-slate-800 text-slate-300 border-slate-600 hover:bg-slate-700'}">
+                  ${c.name}
+                </button>
+              `).join('')}
+            </div>
+
+            <!-- Two Clocks -->
+            <div class="grid grid-cols-2 gap-3 sm:gap-5 mb-5">
+              <div class="rounded-2xl p-4 border-2 transition-all text-center ${activeTurn === 1 && running && !roundOver ? 'border-teal-400 bg-teal-500/15 active-turn-glow' : 'border-slate-700 bg-slate-900/70'}">
+                <div class="text-xs sm:text-sm font-bold text-teal-300 mb-1">${state.team1.name} (${state.team1.players[0] || 'لاعب 1'})</div>
+                <div id="cd-t1" class="text-4xl sm:text-6xl font-black text-white pixel-font my-2">${t1Time}</div>
+                <div class="text-[11px] text-slate-400">${activeTurn === 1 && running ? 'دورك الآن!' : 'في الانتظار'}</div>
+              </div>
+              <div class="rounded-2xl p-4 border-2 transition-all text-center ${activeTurn === 2 && running && !roundOver ? 'border-sky-400 bg-sky-500/15 active-turn-glow' : 'border-slate-700 bg-slate-900/70'}">
+                <div class="text-xs sm:text-sm font-bold text-sky-300 mb-1">${state.team2.name} (${state.team2.players[0] || 'لاعب 1'})</div>
+                <div id="cd-t2" class="text-4xl sm:text-6xl font-black text-white pixel-font my-2">${t2Time}</div>
+                <div class="text-[11px] text-slate-400">${activeTurn === 2 && running ? 'دورك الآن!' : 'في الانتظار'}</div>
+              </div>
+            </div>
+
+            <!-- Prompt Card -->
+            <div class="bg-slate-900/90 border border-slate-700 rounded-2xl p-6 text-center mb-5 min-h-[130px] flex flex-col items-center justify-center ${frozen ? 'frozen-shake border-rose-500/70' : ''}">
+              ${roundOver ? `
+                <div class="text-2xl font-black text-yellow-300 mb-1">🏆 انتهت المواجهة!</div>
+                <div class="text-base font-bold text-white">الفائز: ${t1Time === 0 ? state.team2.name : state.team1.name}</div>
+              ` : !running ? `
+                <div class="text-slate-400 text-sm mb-3">اختر التصنيف واضغط ابدأ لتشغيل الساعة!</div>
+                <button id="btn-cd-start" type="button" class="pixel-btn px-7 py-3 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-black text-base">ابدأ المواجهة ▶️</button>
+              ` : frozen ? `
+                <div class="text-2xl font-black text-rose-400">❄️ تجميد 3 ثواني!</div>
+                <div class="text-xs text-slate-400 mt-1">الوقت مستمر في النزول...</div>
+              ` : `
+                <div class="text-xs text-slate-400 mb-1">سمّ العنصر أو الشعار:</div>
+                <div class="text-2xl sm:text-4xl font-black text-white">${currentItem}</div>
+              `}
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="flex flex-wrap items-center justify-center gap-3">
+              ${!roundOver ? `
+                <button id="btn-cd-correct" type="button" ${!running || frozen ? 'disabled' : ''} class="pixel-btn flex-1 min-w-[140px] py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-base">
+                  ✅ صح (مرّر الدور)
+                </button>
+                <button id="btn-cd-pass" type="button" ${!running || frozen ? 'disabled' : ''} class="pixel-btn flex-1 min-w-[140px] py-3.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-black text-base">
+                  ⏭️ باس (تجميد 3ث)
+                </button>
+              ` : `
+                <button id="btn-cd-replay" type="button" class="pixel-btn px-6 py-3 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold text-sm">لعب جولة جديدة 🔄</button>
+                <button id="btn-cd-board" type="button" class="pixel-btn px-6 py-3 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-black text-sm">العودة لطريق المباراة ←</button>
+              `}
+            </div>
+          </div>
+        `;
+        attachExitHandler();
+        main.querySelectorAll('[data-cat]').forEach(b => b.addEventListener('click', () => {
+          Sound.click();
+          pickCategory(Number(b.getAttribute('data-cat')));
+        }));
+        const st = document.getElementById('btn-cd-start');
+        if (st) st.addEventListener('click', startClock);
+        const bc = document.getElementById('btn-cd-correct');
+        if (bc) bc.addEventListener('click', handleCorrect);
+        const bp = document.getElementById('btn-cd-pass');
+        if (bp) bp.addEventListener('click', handlePass);
+        const br = document.getElementById('btn-cd-replay');
+        if (br) br.addEventListener('click', () => { Sound.click(); renderClockDuel(); });
+        const bb = document.getElementById('btn-cd-board');
+        if (bb) bb.addEventListener('click', () => { Sound.click(); renderBoard(); });
+      }
+
+      pickCategory(0);
+    }
+
+    // ===================== GAME 2: بدون كلام (Charades) =====================
+    function renderCharades() {
+      const main = document.getElementById('main-view');
+      let pool = shuffle(CHARADES_WORDS);
+      let phase = 'team1'; // 'team1' -> 'team2' -> 'done'
+      let timeLeft = 45;
+      let running = false;
+      let hiddenWord = false;
+      let team1Hits = 0;
+      let team2Hits = 0;
+      let current = pool.pop();
+
+      function nextWord() {
+        if (pool.length === 0) pool = shuffle(CHARADES_WORDS);
+        current = pool.pop();
+      }
+
+      function startTurn() {
+        if (running) return;
+        running = true;
+        Sound.click();
+        state.activeTimer = setInterval(() => {
+          timeLeft = Math.max(0, timeLeft - 1);
+          if (timeLeft <= 5 && timeLeft > 0) Sound.tick();
+          const tEl = document.getElementById('ch-timer');
+          if (tEl) tEl.textContent = timeLeft;
+          if (timeLeft === 0) {
+            clearAllTimers();
+            running = false;
+            Sound.wrong();
+            if (phase === 'team1') {
+              phase = 'team2';
+              timeLeft = 45;
+              nextWord();
+              draw();
+            } else {
+              phase = 'done';
+              const win = team1Hits > team2Hits ? 'team1' : team2Hits > team1Hits ? 'team2' : 'tie';
+              awardGamePoint('charades', win);
+              draw();
+            }
+          }
+        }, 1000);
+        draw();
+      }
+
+      function draw() {
+        const activeTeam = phase === 'team1' ? state.team1 : state.team2;
+        const teamColor = phase === 'team1' ? 'text-teal-300 border-teal-400/50' : 'text-sky-300 border-sky-400/50';
+
+        main.innerHTML = `
+          ${gameShellHeader('🎭 بدون كلام', 'اللعبة 11 في الفيديو — مثّل الجملة بدون أي كلمة أو صوت، وفريقك يخمن خلال 45 ثانية!')}
+          <div class="bg-[#151d38] border border-slate-700 rounded-3xl p-5 sm:p-7 pixel-shadow flex-1 flex flex-col justify-between">
+            <!-- Turn Score Summary -->
+            <div class="grid grid-cols-3 items-center gap-3 mb-5 bg-slate-900/70 rounded-2xl p-3 border border-slate-700/70">
+              <div class="text-center">
+                <div class="text-xs font-bold text-teal-300">${state.team1.name}</div>
+                <div class="text-2xl font-black text-white">${team1Hits}</div>
+              </div>
+              <div class="text-center">
+                <div class="text-[11px] text-slate-400">الوقت المتبقي</div>
+                <div id="ch-timer" class="text-3xl sm:text-4xl font-black text-yellow-400 pixel-font">${timeLeft}</div>
+              </div>
+              <div class="text-center">
+                <div class="text-xs font-bold text-sky-300">${state.team2.name}</div>
+                <div class="text-2xl font-black text-white">${team2Hits}</div>
+              </div>
+            </div>
+
+            ${phase === 'done' ? `
+              <div class="text-center py-6">
+                <div class="text-4xl mb-3">🏆</div>
+                <h3 class="text-2xl font-black text-yellow-300 mb-2">
+                  ${team1Hits > team2Hits ? `فاز فريق ${state.team1.name}!` : team2Hits > team1Hits ? `فاز فريق ${state.team2.name}!` : 'تعادل بين الفريقين!'}
+                </h3>
+                <p class="text-sm text-slate-300 mb-6">${state.team1.name}: ${team1Hits} إجابات — ${state.team2.name}: ${team2Hits} إجابات</p>
+                <div class="flex justify-center gap-3">
+                  <button id="btn-ch-replay" type="button" class="pixel-btn px-5 py-2.5 rounded-xl bg-slate-700 text-white font-bold text-sm">إعادة اللعبة 🔄</button>
+                  <button id="btn-ch-board" type="button" class="pixel-btn px-6 py-2.5 rounded-xl bg-yellow-400 text-slate-950 font-black text-sm">العودة للوحة ←</button>
+                </div>
+              </div>
+            ` : `
+              <div class="text-center mb-3">
+                <span class="inline-block px-4 py-1.5 rounded-full border text-sm font-black bg-slate-900/80 ${teamColor}">
+                  دور فريق: ${activeTeam.name}
+                </span>
+              </div>
+
+              <div class="bg-slate-900/90 border border-slate-700 rounded-2xl p-6 text-center mb-5 min-h-[150px] flex flex-col items-center justify-center">
+                ${!running ? `
+                  <p class="text-sm text-slate-300 mb-4">اجعل الممثل من <strong class="text-white">${activeTeam.name}</strong> ينظر للشاشة فقط، ثم اضغط ابدأ!</p>
+                  <button id="btn-ch-start" type="button" class="pixel-btn px-7 py-3 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-black text-base">ابدأ التمثيل ▶️</button>
+                ` : `
+                  <span class="text-xs font-bold text-pink-300 bg-pink-500/15 border border-pink-400/30 px-2.5 py-0.5 rounded-full mb-2">${current.cat}</span>
+                  <div class="text-2xl sm:text-4xl font-black text-white my-2">${hiddenWord ? '🙈 الكلمة مخفية' : current.word}</div>
+                  <button id="btn-ch-toggle" type="button" class="mt-2 text-xs font-bold text-slate-400 hover:text-white underline">
+                    ${hiddenWord ? 'إظهار الجملة للممثل' : 'إخفاء الجملة عن الفريق'}
+                  </button>
+                `}
+              </div>
+
+              <div class="flex flex-wrap gap-3">
+                <button id="btn-ch-hit" type="button" ${!running ? 'disabled' : ''} class="pixel-btn flex-1 min-w-[140px] py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-base">
+                  ✅ عرفوها (+1)
+                </button>
+                <button id="btn-ch-skip" type="button" ${!running ? 'disabled' : ''} class="pixel-btn flex-1 min-w-[140px] py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-base">
+                  ⏭️ تخطي (-3 ثواني)
+                </button>
+              </div>
+            `}
+          </div>
+        `;
+        attachExitHandler();
+        const st = document.getElementById('btn-ch-start');
+        if (st) st.addEventListener('click', startTurn);
+        const tg = document.getElementById('btn-ch-toggle');
+        if (tg) tg.addEventListener('click', () => { hiddenWord = !hiddenWord; draw(); });
+        const bh = document.getElementById('btn-ch-hit');
+        if (bh) bh.addEventListener('click', () => {
+          if (!running) return;
+          Sound.correct();
+          if (phase === 'team1') team1Hits += 1;
+          else team2Hits += 1;
+          nextWord();
+          draw();
+        });
+        const bs = document.getElementById('btn-ch-skip');
+        if (bs) bs.addEventListener('click', () => {
+          if (!running) return;
+          Sound.freeze();
+          timeLeft = Math.max(1, timeLeft - 3);
+          nextWord();
+          draw();
+        });
+        const br = document.getElementById('btn-ch-replay');
+        if (br) br.addEventListener('click', () => { Sound.click(); renderCharades(); });
+        const bb = document.getElementById('btn-ch-board');
+        if (bb) bb.addEventListener('click', () => { Sound.click(); renderBoard(); });
+      }
+
+      draw();
+    }
+
+    // ===================== GAME 3: الكذبة (Spot the Lie) =====================
+    function renderTheLie() {
+      const main = document.getElementById('main-view');
+      const questions = shuffle(LIE_QUESTIONS).slice(0, 4);
+      let qIdx = 0;
+      let t1Pts = 0;
+      let t2Pts = 0;
+      let activeTeam = 1;
+      let revealed = false;
+      let pickedIdx = -1;
+
+      function draw() {
+        const done = qIdx >= questions.length;
+        if (done) {
+          const win = t1Pts > t2Pts ? 'team1' : t2Pts > t1Pts ? 'team2' : 'tie';
+          awardGamePoint('the_lie', win);
+          main.innerHTML = `
+            ${gameShellHeader('🤥 الكذبة', 'اكتشف العبارة الخاطئة من بين 3 عبارات!')}
+            <div class="bg-[#151d38] border border-slate-700 rounded-3xl p-7 text-center pixel-shadow">
+              <div class="text-4xl mb-3">🏆</div>
+              <h3 class="text-2xl font-black text-yellow-300 mb-2">${t1Pts > t2Pts ? `فاز ${state.team1.name}` : t2Pts > t1Pts ? `فاز ${state.team2.name}` : 'تعادل!'}</h3>
+              <p class="text-sm text-slate-300 mb-5">${state.team1.name}: ${t1Pts} — ${state.team2.name}: ${t2Pts}</p>
+              <button id="btn-lie-board" type="button" class="pixel-btn px-6 py-3 rounded-xl bg-yellow-400 text-slate-950 font-black text-sm">العودة لطريق المباراة ←</button>
+            </div>
+          `;
+          attachExitHandler();
+          document.getElementById('btn-lie-board').addEventListener('click', () => { Sound.click(); renderBoard(); });
+          return;
+        }
+
+        const q = questions[qIdx];
+        const teamObj = activeTeam === 1 ? state.team1 : state.team2;
+
+        main.innerHTML = `
+          ${gameShellHeader('🤥 الكذبة', 'اختر العبارة الكاذبة من بين العبارات الثلاث!')}
+          <div class="bg-[#151d38] border border-slate-700 rounded-3xl p-5 sm:p-6 pixel-shadow">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-700">
+              <span class="text-xs font-bold px-3 py-1 rounded-full bg-purple-500/20 text-purple-300 border border-purple-400/40">${q.topic} — سؤال ${qIdx + 1}/${questions.length}</span>
+              <div class="flex items-center gap-3 text-sm font-black">
+                <span class="text-teal-300">${state.team1.name}: ${t1Pts}</span>
+                <span class="text-sky-300">${state.team2.name}: ${t2Pts}</span>
+              </div>
+            </div>
+
+            <div class="text-center mb-4">
+              <span class="text-sm font-black ${activeTeam === 1 ? 'text-teal-300' : 'text-sky-300'}">دور فريق: ${teamObj.name}</span>
+            </div>
+
+            <div class="space-y-3 mb-5">
+              ${q.statements.map((st, idx) => {
+                let cls = 'bg-slate-900/80 border-slate-700 hover:border-yellow-400/70 text-white';
+                if (revealed) {
+                  if (idx === q.lieIndex) cls = 'bg-emerald-500/20 border-emerald-400 text-emerald-200';
+                  else if (idx === pickedIdx) cls = 'bg-rose-500/20 border-rose-400 text-rose-200';
+                  else cls = 'bg-slate-900/40 border-slate-800 text-slate-400';
+                }
+                return `
+                  <button data-lie="${idx}" type="button" ${revealed ? 'disabled' : ''} class="w-full text-right p-4 rounded-2xl border-2 font-bold text-sm sm:text-base transition-all ${cls}">
+                    <span class="inline-block ml-2 text-yellow-400">${idx + 1}.</span> ${st}
+                  </button>
+                `;
+              }).join('')}
+            </div>
+
+            ${revealed ? `
+              <div class="bg-slate-900/90 border border-slate-600 rounded-2xl p-4 mb-4">
+                <div class="text-sm font-black ${pickedIdx === q.lieIndex ? 'text-emerald-400' : 'text-rose-400'} mb-1">
+                  ${pickedIdx === q.lieIndex ? '✅ أصبت! هذه هي الكذبة (+1 نقطة)' : '❌ هذه عبارة صحيحة!'}
+                </div>
+                <p class="text-xs sm:text-sm text-slate-300">${q.explanation}</p>
+              </div>
+              <button id="btn-lie-next" type="button" class="pixel-btn w-full py-3 rounded-xl bg-yellow-400 text-slate-950 font-black text-sm">السؤال التالي ←</button>
+            ` : ''}
+          </div>
+        `;
+        attachExitHandler();
+        main.querySelectorAll('[data-lie]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            pickedIdx = Number(btn.getAttribute('data-lie'));
+            revealed = true;
+            if (pickedIdx === q.lieIndex) {
+              Sound.correct();
+              if (activeTeam === 1) t1Pts += 1;
+              else t2Pts += 1;
+            } else {
+              Sound.wrong();
+            }
+            draw();
+          });
+        });
+        const nxt = document.getElementById('btn-lie-next');
+        if (nxt) nxt.addEventListener('click', () => {
+          Sound.click();
+          qIdx += 1;
+          activeTeam = activeTeam === 1 ? 2 : 1;
+          revealed = false;
+          pickedIdx = -1;
+          draw();
+        });
+      }
+
+      draw();
+    }
+
+    // ===================== GAME 4: مين يا مين (Who Am I) =====================
+    function renderWhoAmI() {
+      const main = document.getElementById('main-view');
+      const cards = shuffle(WHO_AM_I).slice(0, 4);
+      let idx = 0;
+      let clueCount = 1;
+      let t1Pts = 0;
+      let t2Pts = 0;
+      let revealed = false;
+
+      function draw() {
+        if (idx >= cards.length) {
+          const win = t1Pts > t2Pts ? 'team1' : t2Pts > t1Pts ? 'team2' : 'tie';
+          awardGamePoint('who_am_i', win);
+          main.innerHTML = `
+            ${gameShellHeader('🕵️ مين يا مين', 'اكتشف الشخصية أو المدينة بأقل عدد من التلميحات!')}
+            <div class="bg-[#151d38] border border-slate-700 rounded-3xl p-7 text-center pixel-shadow">
+              <div class="text-4xl mb-3">🏆</div>
+              <h3 class="text-2xl font-black text-yellow-300 mb-2">${t1Pts > t2Pts ? `فاز ${state.team1.name}` : t2Pts > t1Pts ? `فاز ${state.team2.name}` : 'تعادل!'}</h3>
+              <p class="text-sm text-slate-300 mb-5">${state.team1.name}: ${t1Pts} نقطة — ${state.team2.name}: ${t2Pts} نقطة</p>
+              <button id="btn-wmi-board" type="button" class="pixel-btn px-6 py-3 rounded-xl bg-yellow-400 text-slate-950 font-black text-sm">العودة للوحة ←</button>
+            </div>
+          `;
+          attachExitHandler();
+          document.getElementById('btn-wmi-board').addEventListener('click', () => { Sound.click(); renderBoard(); });
+          return;
+        }
+
+        const c = cards[idx];
+        const ptsValue = 4 - clueCount; // 3, 2, 1
+
+        main.innerHTML = `
+          ${gameShellHeader('🕵️ مين يا مين', 'كل تلميح تكشفه يقلل النقاط — من يعرف الإجابة أولاً يأخذ النقاط!')}
+          <div class="bg-[#151d38] border border-slate-700 rounded-3xl p-5 sm:p-6 pixel-shadow">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-700">
+              <span class="text-xs font-bold px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">الجولة ${idx + 1}/${cards.length} — قيمة الإجابة: ${ptsValue} نقاط</span>
+              <div class="flex items-center gap-3 text-sm font-black">
+                <span class="text-teal-300">${state.team1.name}: ${t1Pts}</span>
+                <span class="text-sky-300">${state.team2.name}: ${t2Pts}</span>
+              </div>
+            </div>
+
+            <div class="space-y-3 mb-5">
+              ${c.clues.slice(0, clueCount).map((cl, i) => `
+                <div class="bg-slate-900/80 border border-slate-700 rounded-2xl p-4 text-sm sm:text-base font-bold text-white">
+                  <span class="text-yellow-400 ml-2">تلميح ${i + 1}:</span> ${cl}
+                </div>
+              `).join('')}
+            </div>
+
+            ${revealed ? `
+              <div class="bg-emerald-500/20 border border-emerald-400 rounded-2xl p-4 text-center mb-4">
+                <div class="text-xs text-emerald-300 mb-1">الإجابة الصحيحة:</div>
+                <div class="text-2xl font-black text-white">${c.answer}</div>
+              </div>
+              <div class="grid grid-cols-3 gap-2">
+                <button id="btn-wmi-t1" type="button" class="pixel-btn py-3 rounded-xl bg-teal-500 text-slate-950 font-black text-xs sm:text-sm">+${ptsValue} لـ ${state.team1.name}</button>
+                <button id="btn-wmi-t2" type="button" class="pixel-btn py-3 rounded-xl bg-sky-500 text-slate-950 font-black text-xs sm:text-sm">+${ptsValue} لـ ${state.team2.name}</button>
+                <button id="btn-wmi-none" type="button" class="pixel-btn py-3 rounded-xl bg-slate-700 text-white font-bold text-xs sm:text-sm">لا أحد</button>
+              </div>
+            ` : `
+              <div class="flex flex-wrap gap-3">
+                ${clueCount < 3 ? `<button id="btn-wmi-clue" type="button" class="pixel-btn flex-1 py-3 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold text-sm">كشف تلميح إضافي 💡</button>` : ''}
+                <button id="btn-wmi-reveal" type="button" class="pixel-btn flex-1 py-3 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-black text-sm">إظهار الإجابة 👀</button>
+              </div>
+            `}
+          </div>
+        `;
+        attachExitHandler();
+        const clBtn = document.getElementById('btn-wmi-clue');
+        if (clBtn) clBtn.addEventListener('click', () => { Sound.click(); clueCount += 1; draw(); });
+        const rvBtn = document.getElementById('btn-wmi-reveal');
+        if (rvBtn) rvBtn.addEventListener('click', () => { Sound.correct(); revealed = true; draw(); });
+
+        const goNext = () => { idx += 1; clueCount = 1; revealed = false; draw(); };
+        const t1b = document.getElementById('btn-wmi-t1');
+        if (t1b) t1b.addEventListener('click', () => { Sound.correct(); t1Pts += ptsValue; goNext(); });
+        const t2b = document.getElementById('btn-wmi-t2');
+        if (t2b) t2b.addEventListener('click', () => { Sound.correct(); t2Pts += ptsValue; goNext(); });
+        const nb = document.getElementById('btn-wmi-none');
+        if (nb) nb.addEventListener('click', () => { Sound.click(); goNext(); });
+      }
+
+      draw();
+    }
+
+    // ===================== GAME 5 & 6: QUIZ SHOWDOWN (الوطني & الديربي السماوي) =====================
+    function renderQuizGame(gameId, title, subtitle, sourceQuestions) {
+      const main = document.getElementById('main-view');
+      const questions = shuffle(sourceQuestions).slice(0, 6);
+      let qIdx = 0;
+      let t1Pts = 0;
+      let t2Pts = 0;
+      let activeTeam = 1;
+      let picked = -1;
+
+      function draw() {
+        if (qIdx >= questions.length) {
+          const win = t1Pts > t2Pts ? 'team1' : t2Pts > t1Pts ? 'team2' : 'tie';
+          awardGamePoint(gameId, win);
+          main.innerHTML = `
+            ${gameShellHeader(title, subtitle)}
+            <div class="bg-[#151d38] border border-slate-700 rounded-3xl p-7 text-center pixel-shadow">
+              <div class="text-4xl mb-3">🏆</div>
+              <h3 class="text-2xl font-black text-yellow-300 mb-2">${t1Pts > t2Pts ? `فاز ${state.team1.name}` : t2Pts > t1Pts ? `فاز ${state.team2.name}` : 'تعادل!'}</h3>
+              <p class="text-sm text-slate-300 mb-5">${state.team1.name}: ${t1Pts} — ${state.team2.name}: ${t2Pts}</p>
+              <button id="btn-qz-board" type="button" class="pixel-btn px-6 py-3 rounded-xl bg-yellow-400 text-slate-950 font-black text-sm">العودة لطريق المباراة ←</button>
+            </div>
+          `;
+          attachExitHandler();
+          document.getElementById('btn-qz-board').addEventListener('click', () => { Sound.click(); renderBoard(); });
+          return;
+        }
+
+        const q = questions[qIdx];
+        const teamObj = activeTeam === 1 ? state.team1 : state.team2;
+
+        main.innerHTML = `
+          ${gameShellHeader(title, subtitle)}
+          <div class="bg-[#151d38] border border-slate-700 rounded-3xl p-5 sm:p-6 pixel-shadow">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-700">
+              <span class="text-xs font-bold px-3 py-1 rounded-full bg-slate-800 text-yellow-300 border border-slate-600">سؤال ${qIdx + 1} من ${questions.length}</span>
+              <div class="flex items-center gap-3 text-sm font-black">
+                <span class="text-teal-300">${state.team1.name}: ${t1Pts}</span>
+                <span class="text-sky-300">${state.team2.name}: ${t2Pts}</span>
+              </div>
+            </div>
+
+            <div class="text-center mb-3">
+              <span class="text-sm font-black ${activeTeam === 1 ? 'text-teal-300' : 'text-sky-300'}">دور فريق: ${teamObj.name}</span>
+            </div>
+
+            <h3 class="text-lg sm:text-xl font-black text-white text-center mb-5 leading-relaxed">${q.q}</h3>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
+              ${q.opts.map((opt, i) => {
+                let cls = 'bg-slate-900/80 border-slate-700 hover:border-yellow-400 text-white';
+                if (picked !== -1) {
+                  if (i === q.ans) cls = 'bg-emerald-500/25 border-emerald-400 text-emerald-200';
+                  else if (i === picked) cls = 'bg-rose-500/25 border-rose-400 text-rose-200';
+                  else cls = 'bg-slate-900/40 border-slate-800 text-slate-400';
+                }
+                return `
+                  <button data-opt="${i}" type="button" ${picked !== -1 ? 'disabled' : ''} class="p-4 rounded-2xl border-2 font-bold text-sm sm:text-base transition-all ${cls}">
+                    ${opt}
+                  </button>
+                `;
+              }).join('')}
+            </div>
+
+            ${picked !== -1 ? `
+              <button id="btn-qz-next" type="button" class="pixel-btn w-full py-3 rounded-xl bg-yellow-400 text-slate-950 font-black text-sm">السؤال التالي ←</button>
+            ` : ''}
+          </div>
+        `;
+        attachExitHandler();
+        main.querySelectorAll('[data-opt]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            picked = Number(btn.getAttribute('data-opt'));
+            if (picked === q.ans) {
+              Sound.correct();
+              if (activeTeam === 1) t1Pts += 1;
+              else t2Pts += 1;
+            } else {
+              Sound.wrong();
+            }
+            draw();
+          });
+        });
+        const nxt = document.getElementById('btn-qz-next');
+        if (nxt) nxt.addEventListener('click', () => {
+          Sound.click();
+          qIdx += 1;
+          activeTeam = activeTeam === 1 ? 2 : 1;
+          picked = -1;
+          draw();
+        });
+      }
+
+      draw();
+    }
+
+    // ===================== GLOBAL EVENT LISTENERS =====================
+    window.onload = () => {
+      updateHeaderScores();
+      renderBoard();
+
+      document.getElementById('btn-home').addEventListener('click', () => {
+        Sound.click();
+        renderBoard();
+      });
+
+      document.getElementById('btn-sound').addEventListener('click', (e) => {
+        const isMuted = Sound.toggleMute();
+        e.currentTarget.textContent = isMuted ? '🔇 صامت' : '🔊 الصوت';
+      });
+
+      const modal = document.getElementById('setup-modal');
+      document.getElementById('btn-setup').addEventListener('click', () => {
+        Sound.click();
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      });
+      document.getElementById('btn-close-setup').addEventListener('click', () => {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      });
+      document.getElementById('btn-save-setup').addEventListener('click', () => {
+        Sound.click();
+        state.team1.name = document.getElementById('inp-t1-name').value.trim() || 'الفريق الأول';
+        state.team1.players = [
+          document.getElementById('inp-t1-p1').value.trim() || 'لاعب 1',
+          document.getElementById('inp-t1-p2').value.trim() || 'لاعب 2'
+        ];
+        state.team2.name = document.getElementById('inp-t2-name').value.trim() || 'الفريق الثاني';
+        state.team2.players = [
+          document.getElementById('inp-t2-p1').value.trim() || 'لاعب 1',
+          document.getElementById('inp-t2-p2').value.trim() || 'لاعب 2'
+        ];
+        updateHeaderScores();
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        showToast('تم حفظ أسماء الفرق!');
+        if (state.currentView === 'board') renderBoard();
+      });
+      const qrModal = document.getElementById('qr-modal');
+      function renderQRCode(urlText) {
+        const box = document.getElementById('qr-box');
+        const status = document.getElementById('qr-status');
+        box.innerHTML = '';
+        if (!urlText) {
+          status.textContent = 'أدخل رابط الموقع أعلاه لتوليد الباركود';
+          return;
+        }
+        if (typeof QRCode === 'function') {
+          new QRCode(box, { text: urlText, width: 184, height: 184, colorDark: '#0b1021', colorLight: '#ffffff' });
+          status.textContent = 'امسح الباركود بكاميرا الجوال لفتح الرابط';
+        } else {
+          status.textContent = 'تعذر تحميل مكتبة الباركود — تأكد من الاتصال بالإنترنت';
+        }
+      }
+      document.getElementById('btn-qr').addEventListener('click', () => {
+        Sound.click();
+        const inp = document.getElementById('inp-qr-url');
+        const loc = window.location.href;
+        if (!inp.value && loc.startsWith('http') && !loc.includes('about:srcdoc')) {
+          inp.value = loc;
+        }
+        renderQRCode(inp.value.trim());
+        qrModal.classList.remove('hidden');
+        qrModal.classList.add('flex');
+      });
+      document.getElementById('btn-close-qr').addEventListener('click', () => {
+        qrModal.classList.add('hidden');
+        qrModal.classList.remove('flex');
+      });
+      document.getElementById('btn-gen-qr').addEventListener('click', () => {
+        Sound.click();
+        renderQRCode(document.getElementById('inp-qr-url').value.trim());
+      });
+
+      document.getElementById('btn-reset-match').addEventListener('click', () => {
+        Sound.click();
+        state.team1.score = 0;
+        state.team2.score = 0;
+        state.completedGames = {};
+        updateHeaderScores();
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        showToast('تم تصفير المباراة!');
+        renderBoard();
+      });
+    };
+  </script>
+</body>
+</html>
